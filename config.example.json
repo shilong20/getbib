@@ -1,0 +1,7 @@
+{
+  "base_url": "https://api.x.ai",
+  "api_key": "YOUR_API_KEY_HERE",
+  "model": "grok-4.20-beta",
+  "timeout_seconds": 180,
+  "_comment": "base_url accepts any OpenAI-compatible endpoint. Examples: https://api.x.ai (Grok), https://api.openai.com (OpenAI), https://openrouter.ai/api (OpenRouter)"
+}

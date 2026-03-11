@@ -1,0 +1,11 @@
+node_modules/
+config.json
+getbib-output-*/
+scripts/.playwright_runtime/node_modules/
+scripts/.playwright_runtime/package-lock.json
+scripts/.playwright_runtime/playwright_fetch.mjs
+.cache/
+__pycache__/
+*.pyc
+.DS_Store
+blog-draft.md
