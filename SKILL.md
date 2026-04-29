@@ -1,19 +1,19 @@
 ---
 name: getbib
 description: "用低幻觉工作流为一篇或多篇学术论文获取可靠的 BibTeX。当用户提供论文标题和可选作者信息，并希望得到：(1) 带理由的权威候选链接，(2) 通过浏览器实际获取而不是猜测生成的 BibTeX，(3) 类似 bib_link_candidates.md 这样的可审阅过程文档，或 (4) 多篇论文的批量 BibTeX 收集结果时，应使用此 skill。"
+user-invocable: true
+triggers:
+  - bibtex
+  - bib
+  - citation
+  - bibliography
+  - paper reference
+  - academic paper
+  - 论文引用
+  - 文献
 ---
 
 # Getbib
-
-## 概述
-
-使用这个 skill，可以把论文标题转成一条可审阅的引用获取工作流：
-
-1. 使用 agent 自带的 web search 工具为每篇论文找到最可靠的发表链接。如果用户配置了 `config.json`，也可以使用内置的 Grok 搜索脚本代替。
-2. 使用由 Playwright 驱动的浏览器提取流程，从推荐链接或其站点内可推导的元数据路径中获取 BibTeX。
-3. 将中间审阅文档和最终 BibTeX 文件都写入磁盘。
-
-当用户希望尽量降低文献引用幻觉风险，并愿意在信任最终 BibTeX 之前先检查中间文档时，优先使用这个 skill。
 
 ## 工作流
 
@@ -34,7 +34,7 @@ description: "用低幻觉工作流为一篇或多篇学术论文获取可靠的
 
 ### 2. 搜索链接
 
-默认使用 agent 自带的 web search 工具为每篇论文搜索最合适的发表链接。搜索时遵循来源路由章节中的优先级。
+默认使用 agent 自带的 web search 工具为每篇论文搜索最合适的发表链接。搜索时遵循 [来源路由](references/source-routing.md) 中的优先级。
 
 如果项目根目录下存在 `config.json`（Grok 或其他 OpenAI 兼容搜索 API 配置），则改用内置的 `scripts/grok_search.py` 自动搜索，无需 agent 手动搜索。`config.json` 中的 `base_url` 支持填写任何 OpenAI 兼容端点（不限于 Grok）。
 
@@ -79,43 +79,29 @@ Grok 模式（有 `config.json`）：
 - `.cache/playwright_results.json`：逐篇论文的提取结果
 - `summary.json`：本次运行摘要
 
-### 5. 审阅策略
+### 5. 验证与错误恢复
 
-在向用户总结结果时，遵循以下信任规则：
+运行完成后，检查 `summary.json` 中每篇论文的状态：
 
-- 把中间链接文档视为第一层审阅界面。
-- 将 `playwright_route.bib` 视为比模型直接生成的 BibTeX 更高置信，因为它是从推荐来源页面或其站点内元数据路径中实际提取得到的。
-- 如果页面标题与站点提供的 BibTeX 标题不一致，要明确指出，尤其是 `OpenReview` 场景。
-- 如果搜索没有返回可用链接，或浏览器无法从推荐来源提取 BibTeX，应明确标记失败，而不是自行按标题猜测其他来源。
+- **提取成功**：核对 `playwright_route.bib` 中的标题是否与请求标题一致。若不一致（常见于 OpenReview），在输出中明确标注差异，让用户确认。
+- **提取失败**：按 [来源路由](references/source-routing.md) 优先级尝试下一个备选来源重新搜索并提取。若所有来源均失败，标记该论文为失败并告知用户，不要自行猜测 BibTeX。
+- **搜索无结果**：告知用户未找到可靠链接，建议手动提供发表 URL 后重试。
 
-## 来源路由
+### 6. 交付审阅
 
-脚本已经实现了以下来源优先策略：
+在向用户总结结果时：
 
-- `dblp` / `dblp.dagstuhl` -> `.bib`
-- `OpenReview` -> API note 内容和 `_bibtex`，并修复标题不一致问题
-- `arXiv` -> 页面元数据
-- `NeurIPS` / `PMLR` -> 页面中的 BibTeX 入口
-- `AMS` -> 先从页面元数据提取 DOI，再获取 DOI 对应的 BibTeX
-- `IEEE` 页面 -> 当页面未直接暴露 BibTeX 时，尝试使用页面中的 DOI 元数据
-- `GitHub` / 模型卡 / 发布公告页 -> `@misc`
-
-只有在已知某个特定来源结果错误时，才应覆盖脚本默认行为。不要在搜索未提供链接时自行按标题猜测其他来源。
+- 把 `bib_link_candidates.md` 视为第一层审阅界面。
+- 将 `playwright_route.bib` 视为比模型直接生成的 BibTeX 更高置信，因为它是从推荐来源页面实际提取得到的。
+- 汇报成功/失败数量，并对失败论文给出下一步建议。
 
 ## 资源
 
-### `scripts/getbib.py`
+| 文件 | 用途 |
+|---|---|
+| `scripts/getbib.py` | 主入口脚本，支持单篇和批量模式 |
+| `scripts/grok_search.py` | 联网搜索脚本，从 `config.json` 读取配置 |
+| `scripts/playwright_fetch.mjs` | 浏览器驱动提取器，由 getbib.py 调用 |
+| `config.example.json` | 搜索 API 配置模板 |
 
-主入口脚本。单篇和批量模式都使用它。
-
-### `scripts/grok_search.py`
-
-基于 Grok API（或任何 OpenAI 兼容的搜索端点）的联网搜索脚本。从项目根目录的 `config.json` 读取配置。
-
-### `scripts/playwright_fetch.mjs`
-
-供 `scripts/getbib.py` 使用的浏览器驱动提取器。
-
-### `config.example.json`
-
-搜索 API 配置模板。复制为 `config.json` 并填入 API key 即可使用。
+详细的来源路由优先级和提取策略见 [references/source-routing.md](references/source-routing.md)。
